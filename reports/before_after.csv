@@ -1,0 +1,18 @@
+metric,before,after
+rows,2030000,2000000
+duplicate_transaction_ids,30000,0
+nulls_payment_mode,338420,0
+nulls_delivery_date,405875,399817
+nulls_seller_rating,203413,200254
+nulls_customer_rating,203413,200254
+nulls_loyalty_member,678474,0
+nulls_shipping_cost,20377,30074
+nulls_discount_percent,0,190616
+nulls_final_price,0,190616
+negative_final_price,92048,0
+negative_gst,92048,0
+negative_refund,13914,0
+invalid_discount(<0 or >100),193468,0
+negative_shipping,10165,0
+final_price_mismatch,101530,0
+delivery_before_order,32714,0

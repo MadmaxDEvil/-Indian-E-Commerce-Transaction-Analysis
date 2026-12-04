@@ -1,0 +1,32 @@
+phase,issue,rows_affected,action,rationale
+1-Dedup&Nulls,Duplicate transaction_id,30000,dropped (kept first),same order recorded twice would double-count revenue/returns
+1-Dedup&Nulls,Missing payment_mode,333422,labelled 'Unknown',imputing the mode would invent ~1/6 of the payment data and distort COD/UPI shares
+1-Dedup&Nulls,Missing loyalty_member,668259,labelled 'Unknown',"membership status is unknown, not 'No'; kept as its own group"
+1-Dedup&Nulls,Missing delivery_date (~20%),399817,kept; added is_delivered flag,"treated as not-delivered. NOTE: spread equally across Completed/Cancelled/Pending/Returned, so it does not follow order_status"
+1-Dedup&Nulls,Missing seller/customer ratings (~10%),200254,left as NaN (no imputation),ratings are missing on the SAME rows (no review given); imputing would bias rating correlations toward the median. Rating analysis uses rated orders only
+2-Types&Format,Leading/trailing whitespace in string columns,0,trimmed,checked 16 string columns
+2-Types&Format,Parse transaction_date,0,converted to datetime (unparseable -> NaT),all values were ISO format; mixed-format fallback is built in
+2-Types&Format,Parse delivery_date,0,converted to datetime (unparseable -> NaT),all values were ISO format; mixed-format fallback is built in
+2-Types&Format,Parse return_date,0,converted to datetime (unparseable -> NaT),all values were ISO format; mixed-format fallback is built in
+2-Types&Format,Categorical case/format,2000000,Title Case; COD/UPI uppercase; states as 2-letter codes,values were already consistent; rules kept so the script works on messier data
+2-Types&Format,Negative/null user_id,0,none found,brief expected ~50; none exist in this file
+3-Logic,delivery_date earlier than order date,32210,rebuilt = transaction_date + delivery_days; flagged,"delivery_days is always 3-15 (plausible) while delivery_date was wrong, so delivery_days is the trusted field; dropping would waste 32K rows"
+3-Logic,delivery_days vs date difference (after fix),0,verified consistent,must be 0 after rebuild
+3-Logic,Invalid discount (-10% or 120%),190616,discount set to NaN; discount_valid=0; row kept,a discount cannot be negative or >100%. Rows are kept for returns/delivery/payment analysis but excluded from price/revenue analysis
+3-Logic,final_price != price x (1 - discount),90578,recalculated from price & discount; original kept in final_price_raw,mismatch ratio is random (0.5x to 9x) so the stored value is corrupted; price and discount are the primary inputs
+3-Logic,final_price unusable (invalid discount),190616,set to NaN,no reliable price
+3-Logic,gst_amount & refund_amount,2000000,recomputed from clean final_price,"verified gst = final_price*qty*category_rate and refund = final_price*qty on every row, so both inherited the final_price errors"
+3-Logic,return_reason present but return_flag=0,0,none found,brief expected ~40K; none in this file
+3-Logic,return_date present but return_flag=0,0,none found,same check
+3-Logic,return_date before order date,0,none found,impossible
+3-Logic,return_date before delivery_date,51584,flagged only,cannot return an item before it arrives; kept because return_flag itself is the source of truth
+3-Logic,Returned but never delivered,60414,flagged only,logic gap in source data
+3-Logic,order_status contradicts return_flag,575188,flagged; return_flag used as truth for ALL return analysis,return_flag is internally consistent with return_reason/return_date/refund_amount; order_status is not (every status has ~15% returns)
+4-Outliers,Negative shipping_cost,10003,set to NaN; flagged,"values are random (-10 to -100) and unrelated to order value, so not clearly refunds; cannot be a real cost"
+4-Outliers,Missing shipping_cost,20071,kept as NaN,no guessable value
+4-Outliers,Positive shipping_cost,0,none exist,"every valid value is 0, so the file has NO real COD/shipping cost data; the COD-to-UPI saving must use an assumed cost"
+4-Outliers,"product_price > Rs 50,000",108,"flagged, kept","spread across ALL categories (not just Furniture/Electronics) -> likely generated tail, not errors; max is ~75K"
+4-Outliers,session > 600 min,0,none found,max in file is ~217 min
+4-Outliers,session < 1 min,128719,"flagged, kept",possible bounce/bot traffic; checked in section H
+4-Outliers,Zero GST amount,0,none found,every category has a non-zero rate (5/12/18%)
+4-Outliers,Negative final_price after cleaning,0,must be 0,all negatives came from the 120% discount rows
